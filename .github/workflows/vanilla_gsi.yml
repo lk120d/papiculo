@@ -9,24 +9,24 @@ jobs:
 
     steps:
       - name: Repoyu Klonla
-        uses: actions/checkout@v4
+        uses: actions/checkout@v4.2.2
 
-      - name: Disk Alanını Temizle
-        uses: jlumbroso/free-disk-space@main
-        with:
-          tool-cache: true
-          android: true
-          dotnet: true
-          haskell: true
-          large-packages: true
-          docker-images: true
-          swap-storage: true
+      - name: Disk Alanını Temizle (Native Shell)
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /usr/local/lib/android
+          sudo rm -rf /opt/ghc
+          sudo rm -rf /usr/local/share/boost
+          sudo rm -rf /usr/share/swift
+          sudo docker image prune --all --force
+          sudo apt-get clean
+          df -h
 
       - name: Gerekli Paketleri Kur
         run: |
           sudo apt-get update
           sudo apt-get install -y bc bison build-essential ccache curl flex g++-multilib \
-          gcc-multilib git gnupg gperf libxml2-utils python3 zip zlib1g-dev
+          gcc-multilib git gnupg gperf libxml2-utils python3 zip zlib1g-dev xz-utils
 
       - name: Repo Aracını Hazırla
         run: |
@@ -35,6 +35,34 @@ jobs:
           chmod a+x ~/bin/repo
           echo "$HOME/bin" >> $GITHUB_PATH
 
+      - name: Git Kimliğini Ayarla
+        run: |
+          git config --global user.name "GSI-Builder"
+          git config --global user.email "builder@localhost"
+
+      - name: Kodları Çek (TrebleDroid A11 Vanilla)
+        run: |
+          mkdir gsi && cd gsi
+          repo init -u https://github.com/TrebleDroid/platform_manifest -b android-11.0 --depth=1
+          repo sync -c --no-clone-bundle --no-tags -j$(nproc --all)
+
+      - name: GM 22 Uyumlu Vanilla (arm64_bvN) Derle
+        run: |
+          cd gsi
+          source build/envsetup.sh
+          lunch treble_arm64_bvN-userdebug
+          make systemimage -j$(nproc --all)
+          
+          cd out/target/product/phh_treble_arm64
+          xz -z -k -T0 system.img
+
+      - name: Sıkıştırılmış GSI (.img.xz) Yükle
+        uses: actions/upload-artifact@v4.6.0
+        with:
+          name: Android11-Vanilla-arm64_bvN
+          path: gsi/out/target/product/phh_treble_arm64/system.img.xz
+          retention-days: 7
+          
       - name: Git Kimliğini Ayarla
         run: |
           git config --global user.name "GSI-Builder"
